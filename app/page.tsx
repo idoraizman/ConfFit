@@ -22,7 +22,7 @@ import type { ExecuteResult, Step } from '@/lib/types'
 
 const TEMPLATE = `Target conference: ICLR 2026
 Task: both
-Paper: <paste your LaTeX (.tex) source here — \\title, \\begin{abstract}, \\section{...}, \\cite{...}>
+Paper: <paste your LaTeX (.tex) source here - \\title, \\begin{abstract}, \\section{...}, \\cite{...}>
 Notes: <optional, e.g. "rejected from NeurIPS for being too applied">`
 
 interface Turn {
@@ -64,7 +64,7 @@ export default function Page() {
     if (!isAcceptedFilename(file.name)) {
       setFileError(
         `${file.name} is not a text file. ConfFit reads ${ACCEPTED_EXTENSIONS.join(', ')}. ` +
-          'For a PDF, open it and copy the text in — extraction from PDF mangles two-column layouts.',
+          'For a PDF, open it and copy the text in - extraction from PDF mangles two-column layouts.',
       )
       return
     }
@@ -94,7 +94,7 @@ export default function Page() {
     if (isBibFilename(file.name)) {
       const entries = (text.match(/@\w+\s*\{/g) ?? []).length
       setBib({ name: file.name, text })
-      setLoaded(`${file.name} — bibliography attached (${entries} entr${entries === 1 ? 'y' : 'ies'})`)
+      setLoaded(`${file.name} - bibliography attached (${entries} entr${entries === 1 ? 'y' : 'ies'})`)
       return
     }
 
@@ -229,7 +229,7 @@ export default function Page() {
         checks the submission rules, and a UnifiedFixer returns one revised manuscript.
       </p>
       <p className="lede venues">
-        Built-in venues answer instantly (no setup): {SEED_VENUE_NAMES.join(', ')}. Any other venue — ConfFit asks you
+        Built-in venues answer instantly (no setup): {SEED_VENUE_NAMES.join(', ')}. Any other venue - ConfFit asks you
         once for its guidelines, then works from those.
       </p>
 
@@ -328,7 +328,7 @@ export default function Page() {
         {loaded && <p className="filenote ok">Loaded {loaded}</p>}
         {bib && (
           <p className="filenote ok">
-            Bibliography attached: <strong>{bib.name}</strong> — its references will be checked for consistency and
+            Bibliography attached: <strong>{bib.name}</strong> - its references will be checked for consistency and
             existence.{' '}
             <button type="button" className="linklike" onClick={() => setBib(null)} disabled={busy}>
               remove
@@ -340,7 +340,7 @@ export default function Page() {
         <p className="hint">
           LaTeX <code>.tex</code> is the expected input (Markdown and plain text also work). Drop a{' '}
           {ACCEPTED_EXTENSIONS.slice(0, 3).join(' / ')} file anywhere on this panel to fill the <code>Paper:</code>{' '}
-          field, or paste the source in directly — add a <code>.bib</code> too and the bibliography gets checked. A
+          field, or paste the source in directly - add a <code>.bib</code> too and the bibliography gets checked. A
           compiled PDF or Word file is not accepted as the manuscript; copy its text out instead. ⌘/Ctrl + Enter runs.
         </p>
       </div>
@@ -435,10 +435,10 @@ export default function Page() {
               <div className="row">
                 <button onClick={() => void sendReply('yes')} disabled={busy}>
                   {busy && <span className="spinner" />}
-                  Yes — remember these rules
+                  Yes - remember these rules
                 </button>
                 <button className="ghost" onClick={() => void sendReply('no')} disabled={busy}>
-                  No — this run only
+                  No - this run only
                 </button>
               </div>
               <label htmlFor="reply" className="hint">
@@ -474,7 +474,7 @@ export default function Page() {
             </button>
             {gate.proposedUrl && (
               <button className="ghost approve" onClick={() => void sendReply('yes')} disabled={busy}>
-                Yes — read {shortUrl(gate.proposedUrl)}
+                Yes - read {shortUrl(gate.proposedUrl)}
               </button>
             )}
             {gate.baseline && (
@@ -486,7 +486,7 @@ export default function Page() {
 
           <p className="hint">
             {gate.kind === 'source'
-              ? 'Whatever you send is used verbatim — ConfFit reads only the source you name. ⌘/Ctrl + Enter sends.'
+              ? 'Whatever you send is used verbatim - ConfFit reads only the source you name. ⌘/Ctrl + Enter sends.'
               : 'Saving means the next paper for this venue skips the profiler entirely. ⌘/Ctrl + Enter sends.'}
           </p>
         </div>
@@ -502,7 +502,7 @@ export default function Page() {
 }
 
 interface Gate {
-  /** `source` — ConfFit needs the guidelines. `save` — it asks whether to keep them. */
+  /** `source` - ConfFit needs the guidelines. `save` - it asks whether to keep them. */
   kind: 'source' | 'save'
   proposedUrl: string | null
   venue: string | null
@@ -515,7 +515,7 @@ interface Gate {
  *
  * Both gates are already fully described by the `steps` trace the API returns, so
  * the dedicated cell is driven from that rather than from an extra field on the
- * response — the wire contract stays {status, error, response, steps}.
+ * response - the wire contract stays {status, error, response, steps}.
  */
 function gateOf(result: ExecuteResult | null): Gate | null {
   if (!result || result.status !== 'ok') return null
@@ -592,7 +592,7 @@ function TurnView({ turn }: { turn: Turn }) {
           <div className="bubble">
             <p className="hint">
               <span className="spinner" />
-              Running the agent — routing, profiling the venue, then the workers.
+              Running the agent - routing, profiling the venue, then the workers.
             </p>
           </div>
         ) : result.status === 'error' ? (
@@ -658,7 +658,7 @@ function Trace({ steps }: { steps: Step[] }) {
   return (
     <details className="trace" open>
       <summary>
-        Execution trace — {steps.length} step{steps.length === 1 ? '' : 's'} ({llmCalls} LLM call
+        Execution trace - {steps.length} step{steps.length === 1 ? '' : 's'} ({llmCalls} LLM call
         {llmCalls === 1 ? '' : 's'})
       </summary>
       {steps.map((step, i) => {
