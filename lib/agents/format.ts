@@ -1,3 +1,4 @@
+import { bibliographyConsistencyChecks, bibliographyExistenceCheck } from '../bibliography'
 import { runFormatChecks, summariseChecks, type AnonymityLeak } from '../checks'
 import { convertToAuthorYear, convertToNumeric, type ConversionResult } from '../citations'
 import { config } from '../config'
@@ -57,6 +58,20 @@ export async function runFormatComplianceAgent(input: FormatInput): Promise<Form
   const { checks, leaks, ambiguous } = runFormatChecks(manuscript, rules)
   const mechanical = applyMechanicalFixes(manuscript, rules)
 
+  // ── Bibliography (code + network, no tokens) ───────────────────────────────
+  // Consistency (\cite ↔ .bib) is deterministic and always runs. Existence
+  // (fabricated / non-existent references) needs the network, so it is skipped in
+  // mock mode to keep the free/offline path deterministic; a real run does it.
+  const bib = bibliographyConsistencyChecks(manuscript)
+  const bibChecks: CheckResult[] = [...bib.checks]
+  if (!config.llm.mock && bib.entries.length) {
+    try {
+      bibChecks.push(await bibliographyExistenceCheck(bib.entries))
+    } catch (e) {
+      console.warn('[format] bibliography existence check failed:', (e as Error).message)
+    }
+  }
+
   // ── Citation style ─────────────────────────────────────────────────────────
   // The venue decides the style, so a mismatch gets converted rather than only
   // reported. Both directions run in code — see lib/citations.ts.
@@ -67,17 +82,20 @@ export async function runFormatComplianceAgent(input: FormatInput): Promise<Form
   const unknowns = checks.filter((c) => c.status === 'unknown')
 
   // Nothing to reason about: report the deterministic result and spend nothing.
+  // Bibliography rows carry their own code-generated suggestions, so a bib failure
+  // is reported here without a model call rather than escalated to one.
   if (!findings.length && !unknowns.length) {
+    const checklist = [...checks, ...bibChecks]
     tracer.addDeterministic(
       MODULES.FORMAT,
       {
         system: 'Deterministic compliance checks against the venue rules. No model call is needed when every rule passes.',
         user: `Check ${manuscript.body_word_count} words against ${profile.venue} rules: ${JSON.stringify(rules)}`,
       },
-      { summary: summariseChecks(checks), checklist: checks, mechanical_fixes: mechanical.applied },
+      { summary: summariseChecks(checklist), checklist, mechanical_fixes: mechanical.applied },
     )
     return {
-      report: { venue: profile.venue, checklist: checks, mechanical_fixes: mechanical.applied, looked_up: [] },
+      report: { venue: profile.venue, checklist, mechanical_fixes: mechanical.applied, looked_up: [] },
       mechanicallyFixed: citations.text,
       leaks,
     }
@@ -162,7 +180,7 @@ export async function runFormatComplianceAgent(input: FormatInput): Promise<Form
   return {
     report: {
       venue: profile.venue,
-      checklist: finalChecks,
+      checklist: [...finalChecks, ...bibChecks],
       mechanical_fixes: mechanical.applied,
       looked_up: lookedUp,
     },

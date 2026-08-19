@@ -5,8 +5,20 @@
  * the whole manuscript parser just to drop a file into the textarea.
  */
 
-/** Extensions we can read as text. PDF and .docx are deliberately excluded. */
-export const ACCEPTED_EXTENSIONS = ['.txt', '.md', '.markdown', '.tex', '.rst', '.text'] as const
+/**
+ * Manuscript extensions we can read as text, LaTeX first: ConfFit is built for
+ * .tex source, and everything downstream (preamble checks, citation conversion,
+ * anonymity surgery) is most precise on it. Markdown / plain text still work.
+ * `.bib` is accepted so the composer can take a bibliography alongside the .tex
+ * (routed to withBib, not treated as the manuscript). PDF and .docx are
+ * deliberately excluded — see looksBinary.
+ */
+export const ACCEPTED_EXTENSIONS = ['.tex', '.bib', '.md', '.markdown', '.txt', '.rst', '.text'] as const
+
+/** True for a BibTeX file, which the composer attaches rather than treats as the paper. */
+export function isBibFilename(name: string): boolean {
+  return /\.bib$/i.test(name)
+}
 
 /** Generous ceiling; the server rejects anything over 200k characters. */
 export const MAX_FILE_BYTES = 2_000_000
@@ -83,6 +95,35 @@ export function withPaper(current: string, paper: string): string {
     }
   }
   return [...lines.slice(0, start), `Paper: ${body}`, ...lines.slice(end)].join('\n')
+}
+
+/**
+ * Injects a `.bib` into the `Paper:` field, after the manuscript and before the
+ * next template field, so the bibliography travels inside the paper the server
+ * parses. The API contract stays `{"prompt": "..."}` — the bibliography checks
+ * (lib/bibliography.ts) then read the BibTeX entries out of the manuscript text.
+ */
+export function withBib(current: string, bib: string): string {
+  const body = bib.replace(/\r\n?/g, '\n').trim()
+  if (!body) return current
+  const block = `% --- references.bib (attached) ---\n${body}`
+  const lines = current.replace(/\r\n?/g, '\n').split('\n')
+  const start = lines.findIndex((l) => PAPER_START.test(l))
+
+  if (start === -1) {
+    return lines.some((l) => FIELD_START.test(l))
+      ? `${current.trimEnd()}\nPaper: ${block}`
+      : `${current.trimEnd()}\n\n${block}`
+  }
+
+  let end = lines.length
+  for (let i = start + 1; i < lines.length; i++) {
+    if (FIELD_START.test(lines[i])) {
+      end = i
+      break
+    }
+  }
+  return [...lines.slice(0, end), '', block, ...lines.slice(end)].join('\n')
 }
 
 export function describeFile(name: string, text: string): string {

@@ -22,6 +22,11 @@ const base = (args[args.indexOf('--base') + 1] || 'http://localhost:3000').repla
 const allowMock = args.includes('--allow-mock')
 
 const paper = readFileSync(join(HERE, 'fixtures', 'sample-paper.txt'), 'utf8').trim()
+// LaTeX paper + its bibliography, for the flagship example: it exercises the
+// whole-document fixer and the bibliography checks (one reference is fabricated,
+// so the existence check flags it against OpenAlex/Crossref).
+const texPaper = readFileSync(join(HERE, 'fixtures', 'sample-paper.tex'), 'utf8').trim()
+const texRefs = readFileSync(join(HERE, 'fixtures', 'sample-refs.bib'), 'utf8').trim()
 
 const PROVIDED_VENUE = 'Colloquium on Provided Guidelines 2099'
 const PROVIDED_GUIDELINES = `Colloquium on Provided Guidelines 2099 — Author Instructions
@@ -46,9 +51,11 @@ submissions without them are desk rejected. An ethics statement is encouraged bu
 
 const SCENARIOS = [
   {
-    label: 'both — cached venue',
+    label: 'both — cached venue, LaTeX + .bib (whole-document edits, bibliography checks)',
     session: 'capture-both',
-    prompt: `Target conference: ICLR 2026\nTask: both\nPaper: ${paper}\nNotes: we were rejected from NeurIPS for being too systems-focused`,
+    // Notes before Paper so the appended .bib stays inside the Paper field when
+    // the server parses the template (mirrors the composer's withBib).
+    prompt: `Target conference: ICLR 2026\nTask: both\nNotes: we were rejected from NeurIPS for being too systems-focused\nPaper: ${texPaper}\n\n% --- references.bib (attached) ---\n${texRefs}`,
   },
   {
     label: 'format only — routing skips FramingAgent',

@@ -462,6 +462,13 @@ export const VENUE_SEEDS: VenueSeed[] = [
   },
 ]
 
+/**
+ * Display names of the built-in venues, in seed order. The GUI shows this as a
+ * short "these are instant" note; deriving it from VENUE_SEEDS keeps the client
+ * from carrying a second list that could drift from the actual knowledge base.
+ */
+export const SEED_VENUE_NAMES: string[] = VENUE_SEEDS.map((v) => v.display)
+
 /** Canonical id + display name for a user-supplied venue string. */
 export interface ResolvedVenue {
   venue_id: string

@@ -197,8 +197,10 @@ does not.
 
 ### Input formats
 
-Paste the manuscript, or drop a `.txt` / `.md` / `.tex` file onto the composer in the web UI
-(the browser reads it and fills the `Paper:` field - the API contract stays `{"prompt": "..."}`).
+**ConfFit is built for LaTeX.** Paste your `.tex` source, or drop a `.tex` file onto the composer
+in the web UI (the browser reads it and fills the `Paper:` field - the API contract stays
+`{"prompt": "..."}`). Markdown and plain text are also accepted, but the format checks -
+preamble, citation commands, anonymity surgery - are most precise on `.tex`.
 
 | Input | Handling |
 | --- | --- |
@@ -208,8 +210,16 @@ Paste the manuscript, or drop a `.txt` / `.md` / `.tex` file onto the composer i
 | **PDF / .docx as the manuscript** | Not accepted. Programmatic extraction mangles two-column layouts badly enough to corrupt section parsing; copying the text out of a viewer gives much cleaner input. |
 | **PDF as the venue's guidelines** | Accepted, and often the only form the rules exist in. Attach it at gate 1 and the text layer is extracted server-side; a scanned PDF is reported as having no text rather than as empty. Column mangling matters far less here, since what is read is prose about page limits rather than a structure to parse. |
 
-Paste `references.bib` alongside a `.tex` if you want the reference list checked -
-`\bibliography{references}` points at a file the agent cannot open.
+**Bibliography checking is opt-in by attaching the `.bib`.** A `.tex` on its own is checked for
+everything except its reference list - `\bibliography{references}` points at a file the agent
+cannot open, and the format report says so. Attach the `.bib` too (the composer has a dedicated
+**Attach .bib…** button, or drop the file on the panel) and ConfFit also checks the bibliography:
+
+- **Consistency** (deterministic, free): every `\cite{key}` resolves to a BibTeX entry and every
+  entry is cited; no duplicate keys; each entry has a title, author and year.
+- **Existence** (best-effort, over the network): each reference is looked up in OpenAlex (Crossref
+  as fallback) to flag fabricated or non-existent papers. A reference the services cannot be
+  reached for is reported as *unverified*, never as fabricated.
 
 ## Running locally
 
@@ -300,9 +310,12 @@ Supabase schema: [`docs/supabase.sql`](docs/supabase.sql).
 
 ## Scope
 
-Deliberately **out of scope**: citation verification and plagiarism checking. ConfFit reads
-source text, not a compiled PDF, so page counts are estimates from word count and the format
-report says so on every run.
+Deliberately **out of scope**: plagiarism checking, and verifying that a citation supports the
+claim it is attached to. When a `.bib` is provided ConfFit does check that each reference is
+internally consistent and that it corresponds to a real paper (via OpenAlex/Crossref), but it does
+not read the cited work to judge whether it says what the manuscript claims. ConfFit reads source
+text, not a compiled PDF, so page counts are estimates from word count and the format report says
+so on every run.
 
 ## Layout
 
@@ -315,6 +328,7 @@ lib/
   agents/                  supervisor · profiler · framing · format · fixer · structure
   manuscript.ts            deterministic parsing and per-agent context slices
   checks.ts                deterministic rule checks
+  bibliography.ts          BibTeX parsing, \cite<->entry consistency, existence lookups
   mechanical.ts            mechanical fixes and edit splicing
   guidelines.ts            PDF text extraction and rule-passage selection
   llm.ts                   LLMod.ai client (dialect fallback, retries, usage)

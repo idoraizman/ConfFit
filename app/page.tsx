@@ -11,15 +11,18 @@ import {
   isGuidelineFilename,
   describeFile,
   isAcceptedFilename,
+  isBibFilename,
   looksBinary,
+  withBib,
   withPaper,
 } from '@/lib/compose'
 import { renderMarkdown } from '@/lib/markdown'
+import { SEED_VENUE_NAMES } from '@/lib/seed/venues'
 import type { ExecuteResult, Step } from '@/lib/types'
 
 const TEMPLATE = `Target conference: ICLR 2026
 Task: both
-Paper: <paste your manuscript here — title, author block, abstract, sections, references>
+Paper: <paste your LaTeX (.tex) source here — \\title, \\begin{abstract}, \\section{...}, \\cite{...}>
 Notes: <optional, e.g. "rejected from NeurIPS for being too applied">`
 
 interface Turn {
@@ -42,6 +45,9 @@ export default function Page() {
   const [dragging, setDragging] = useState(false)
   const [loaded, setLoaded] = useState<string | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
+  /** An attached .bib, injected into the Paper field at send so the refs get checked. */
+  const [bib, setBib] = useState<{ name: string; text: string } | null>(null)
+  const bibInput = useRef<HTMLInputElement>(null)
   const [link, setLink] = useState('')
   const [guidelineFiles, setGuidelineFiles] = useState<File[]>([])
   const guidelineInput = useRef<HTMLInputElement>(null)
@@ -80,6 +86,15 @@ export default function Page() {
     }
     if (looksBinary(text)) {
       setFileError(`${file.name} does not look like plain text. Paste the manuscript text instead.`)
+      return
+    }
+
+    // A .bib is a bibliography, not the manuscript: hold it aside and inject it
+    // into the Paper field at send time (withBib), so the references get checked.
+    if (isBibFilename(file.name)) {
+      const entries = (text.match(/@\w+\s*\{/g) ?? []).length
+      setBib({ name: file.name, text })
+      setLoaded(`${file.name} — bibliography attached (${entries} entr${entries === 1 ? 'y' : 'ies'})`)
       return
     }
 
@@ -125,8 +140,10 @@ export default function Page() {
   async function run() {
     const text = prompt.trim()
     if (!text || busy) return
+    // Fold an attached .bib into the Paper field; the wire body stays {prompt}.
+    const composed = bib ? withBib(text, bib.text) : text
     setPrompt('')
-    await send(text)
+    await send(composed)
   }
 
   /**
@@ -207,9 +224,13 @@ export default function Page() {
         <span className="tag">Conference Submission Agent</span>
       </header>
       <p className="lede">
-        Give it a target venue and your manuscript. A Supervisor routes the request, a ReAct profiler grounds it in the
-        venue’s Call-for-Papers, a Reflection agent re-frames the contribution, a ReAct agent checks the submission
-        rules, and a UnifiedFixer returns one revised manuscript.
+        Give it a target venue and your paper as <strong>LaTeX source</strong>. A Supervisor routes the request, a ReAct
+        profiler grounds it in the venue’s Call-for-Papers, a Reflection agent re-frames the contribution, a ReAct agent
+        checks the submission rules, and a UnifiedFixer returns one revised manuscript.
+      </p>
+      <p className="lede venues">
+        Built-in venues answer instantly (no setup): {SEED_VENUE_NAMES.join(', ')}. Any other venue — ConfFit asks you
+        once for its guidelines, then works from those.
       </p>
 
       <nav className="links">
@@ -262,7 +283,7 @@ export default function Page() {
             {busy ? 'Running…' : 'Run Agent'}
           </button>
           <button className="ghost" onClick={() => fileInput.current?.click()} disabled={busy}>
-            Attach manuscript…
+            Attach .tex…
           </button>
           <input
             ref={fileInput}
@@ -276,23 +297,54 @@ export default function Page() {
               e.target.value = ''
             }}
           />
+          <button className="ghost" onClick={() => bibInput.current?.click()} disabled={busy}>
+            Attach .bib…
+          </button>
+          <input
+            ref={bibInput}
+            type="file"
+            accept=".bib"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void loadFile(file)
+              e.target.value = ''
+            }}
+          />
           <button className="ghost" onClick={() => setPrompt(TEMPLATE)} disabled={busy}>
             Insert template
           </button>
           {turns.length > 0 && (
-            <button className="ghost" onClick={() => setTurns([])} disabled={busy}>
+            <button
+              className="ghost"
+              onClick={() => {
+                setTurns([])
+                setBib(null)
+              }}
+              disabled={busy}
+            >
               Clear history
             </button>
           )}
         </div>
 
         {loaded && <p className="filenote ok">Loaded {loaded}</p>}
+        {bib && (
+          <p className="filenote ok">
+            Bibliography attached: <strong>{bib.name}</strong> — its references will be checked for consistency and
+            existence.{' '}
+            <button type="button" className="linklike" onClick={() => setBib(null)} disabled={busy}>
+              remove
+            </button>
+          </p>
+        )}
         {fileError && <p className="filenote bad">{fileError}</p>}
 
         <p className="hint">
-          Drop a {ACCEPTED_EXTENSIONS.slice(0, 3).join(' / ')} file anywhere on this panel to fill the{' '}
-          <code>Paper:</code> field, or paste the text in directly. ⌘/Ctrl + Enter runs. Answers appear below, each with
-          a reply box — an unknown venue is added only after you approve it there.
+          LaTeX <code>.tex</code> is the expected input (Markdown and plain text also work). Drop a{' '}
+          {ACCEPTED_EXTENSIONS.slice(0, 3).join(' / ')} file anywhere on this panel to fill the <code>Paper:</code>{' '}
+          field, or paste the source in directly — add a <code>.bib</code> too and the bibliography gets checked. A
+          compiled PDF or Word file is not accepted as the manuscript; copy its text out instead. ⌘/Ctrl + Enter runs.
         </p>
       </div>
 
@@ -300,9 +352,9 @@ export default function Page() {
         <TurnView key={turn.id} turn={turn} />
       ))}
 
-      {turns.length > 0 && (
-        <div className={gate ? `panel reply gated ${gate.kind}` : 'panel reply'}>
-          {gate?.kind === 'source' ? (
+      {gate && (
+        <div className={`panel reply gated ${gate.kind}`}>
+          {gate.kind === 'source' ? (
             <>
               <h2 className="gatetitle">Guidelines needed for {gate.venue ?? 'this venue'}</h2>
 
@@ -377,7 +429,7 @@ export default function Page() {
                 Or paste the rules as text
               </label>
             </>
-          ) : gate?.kind === 'save' ? (
+          ) : (
             <>
               <h2 className="gatetitle">Add {gate.venue ?? 'this venue'} to the knowledge base?</h2>
               <p className="gatenote">
@@ -396,10 +448,6 @@ export default function Page() {
                 Or reply in words
               </label>
             </>
-          ) : (
-            <label htmlFor="reply" className="hint">
-              Reply — same session, no need to resend the paper
-            </label>
           )}
 
           <textarea
@@ -409,11 +457,9 @@ export default function Page() {
             value={reply}
             onChange={(e) => setReply(e.target.value)}
             placeholder={
-              gate?.kind === 'source'
+              gate.kind === 'source'
                 ? 'Page limit: 8 pages excluding references. Review is double-blind…'
-                : gate?.kind === 'save'
-                  ? 'yes  ·  no'
-                  : 'A follow-up question, an approval, a link, or pasted venue guidelines'
+                : 'yes  ·  no'
             }
             spellCheck={false}
             onKeyDown={(e) => {
@@ -429,12 +475,12 @@ export default function Page() {
               {busy && <span className="spinner" />}
               {busy ? 'Running…' : 'Send reply'}
             </button>
-            {gate?.proposedUrl && (
+            {gate.proposedUrl && (
               <button className="ghost approve" onClick={() => void sendReply('yes')} disabled={busy}>
                 Yes — read {shortUrl(gate.proposedUrl)}
               </button>
             )}
-            {gate?.baseline && (
+            {gate.baseline && (
               <button className="ghost approve" onClick={() => void sendReply('baseline')} disabled={busy}>
                 Use the built-in {gate.baseline} rules
               </button>
@@ -442,11 +488,9 @@ export default function Page() {
           </div>
 
           <p className="hint">
-            {gate?.kind === 'source'
+            {gate.kind === 'source'
               ? 'Whatever you send is used verbatim — ConfFit reads only the source you name. ⌘/Ctrl + Enter sends.'
-              : gate?.kind === 'save'
-                ? 'Saving means the next paper for this venue skips the profiler entirely. ⌘/Ctrl + Enter sends.'
-                : 'The paper stays attached to this session, so a follow-up only needs the new information. ⌘/Ctrl + Enter sends.'}
+              : 'Saving means the next paper for this venue skips the profiler entirely. ⌘/Ctrl + Enter sends.'}
           </p>
         </div>
       )}

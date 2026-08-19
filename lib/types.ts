@@ -200,10 +200,11 @@ export interface FramingReport {
 /**
  * A single splice the UnifiedFixer asks code to apply.
  *
- * Targets are deliberately narrow: "title", "abstract", "intro_opening" (the
- * first paragraph of the introduction only) and "section:<Name>". Offering the
- * whole introduction as a replace target would let a model that writes only an
- * opening silently delete the rest of the section.
+ * Targets: "title", "abstract", "intro_opening" (the first paragraph of the
+ * introduction only), and "section:<Name>". A section target replaces the body
+ * beneath that heading (whole-document pass), inserts a section the paper is
+ * missing, or deletes one. "intro_opening" stays a distinct target so a model
+ * rewriting only the opening cannot silently drop the rest of the introduction.
  */
 export interface Edit {
   target: string

@@ -1,4 +1,4 @@
-import { bibliographyStyleOf, usedPackages } from './latex'
+import { bibliographyStyleOf, hasExternalBibliography, usedPackages } from './latex'
 import { countWords } from './manuscript'
 import type { CheckResult, FormatRules, ParsedManuscript, TemplateSpec } from './types'
 
@@ -257,13 +257,24 @@ export function runFormatChecks(m: ParsedManuscript, rules: FormatRules): CheckO
   }
 
   // ── References ─────────────────────────────────────────────────────────────
+  // A .tex with \bibliography{refs} and no pasted .bib genuinely has no reference
+  // list to read — say that, rather than the misleading "no reference list found",
+  // and point the author at attaching the .bib (which unlocks the bibliography_*
+  // checks in lib/bibliography.ts).
+  const externalBibMissing = m.format === 'latex' && !m.references.length && hasExternalBibliography(m.raw)
   checks.push({
     rule: 'references',
-    status: m.references.length ? 'pass' : 'warn',
+    status: m.references.length ? 'pass' : externalBibMissing ? 'unknown' : 'warn',
     detail: m.references.length
       ? `${m.references.length} reference entr${m.references.length === 1 ? 'y' : 'ies'} detected.`
-      : 'No reference list was found.',
-    suggestion: m.references.length ? 'No action needed.' : 'Add a reference list.',
+      : externalBibMissing
+        ? 'The manuscript cites an external .bib (\\bibliography{...}) that was not provided, so the reference list could not be read.'
+        : 'No reference list was found.',
+    suggestion: m.references.length
+      ? 'No action needed.'
+      : externalBibMissing
+        ? 'Attach the .bib file (or paste its entries) so the bibliography can be checked for consistency and for fabricated references.'
+        : 'Add a reference list.',
   })
 
   // ── Template ───────────────────────────────────────────────────────────────

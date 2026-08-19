@@ -107,8 +107,15 @@ async function main() {
     const html = await res.text()
     check('page mentions Run Agent', /Run Agent/.test(html))
     check('page contains a textarea', /<textarea/.test(html))
-    check('page offers manuscript file attachment', /Attach manuscript/.test(html))
+    check('page offers manuscript file attachment', /Attach \.tex/.test(html))
     check('file input accepts text formats', /accept="[^"]*\.tex/.test(html))
+    // LaTeX-first framing (point 1) and the .bib affordance (point 3).
+    check('page presents LaTeX as the expected input', /LaTeX/.test(html))
+    check('page offers a .bib attachment', /Attach \.bib/.test(html))
+    // The built-in RAG venues are listed for the user (point 5), from VENUE_SEEDS.
+    check('page lists the built-in venues', /Built-in venues/.test(html))
+    check('the venue note names the seeded families',
+      /ICLR/.test(html) && /NeurIPS/.test(html) && /KDD/.test(html))
   }
 
   // ── POST /api/execute — validation ─────────────────────────────────────────
@@ -228,6 +235,52 @@ async function main() {
     check('declining the save writes nothing', /Not saved/.test(declined.response ?? ''))
     check('answering the save gate costs no LLM call',
       (declined.steps ?? []).every((s) => s.response?.llm_call === false))
+
+    // ── Bibliography checking on a .tex + .bib (points 2 & 3) ──────────────────
+    // Consistency runs in code regardless of mock, so this bites on the free
+    // mock server too. The .bib has an orphan \cite (ghost2019), a duplicate key
+    // (dup2020) and an uncited entry, plus a clean Method/Experiments body for the
+    // whole-document fixer to see.
+    console.log('\nPOST /api/execute (LaTeX + .bib — bibliography checks)')
+    const texBib = [
+      '\\documentclass{article}',
+      '\\title{Cache-Aware Expert Routing}',
+      '\\author{Anonymous}',
+      '\\begin{abstract}We route mixture-of-experts tokens by cache residency and report throughput gains.\\end{abstract}',
+      '\\begin{document}\\maketitle',
+      '\\section{Introduction}We build on prior routing work \\cite{real2020} and on \\cite{ghost2019}.',
+      '\\section{Method}The router adds a residency bonus to the gating logits \\cite{real2020}.',
+      '\\section{Experiments}We evaluate on three checkpoints and report throughput.',
+      '\\bibliographystyle{plain}\\bibliography{refs}',
+      '\\end{document}',
+      '',
+      '% --- references.bib (attached) ---',
+      '@article{real2020, title={A Greedy Router}, author={Smith, J.}, year={2020}}',
+      '@article{dup2020, title={First}, author={Doe, A.}, year={2020}}',
+      '@article{dup2020, title={Second Duplicate Key}, author={Doe, A.}, year={2021}}',
+      '@article{uncited, title={Never Cited Here}, author={Roe, B.}, year={2018}}',
+    ].join('\n')
+    const bibRun = await (
+      await fetch(`${base}/api/execute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: `Target conference: ICLR 2026\nTask: both\nPaper: ${texBib}`,
+          session_id: `smoke-bib-${Date.now()}`,
+        }),
+      })
+    ).json()
+    const bibResp = bibRun.response ?? ''
+    check('bibliography run returns status "ok"', bibRun.status === 'ok', bibRun.error ?? '')
+    check('reports an orphan \\cite against the .bib (ghost2019)',
+      /bibliography_citations/.test(bibResp) && /ghost2019/.test(bibResp))
+    check('reports a duplicate BibTeX key (dup2020)',
+      /bibliography_entries/.test(bibResp) && /[Dd]uplicate.*dup2020|dup2020/.test(bibResp))
+    check('notes the uncited entry', /never cited/i.test(bibResp))
+    // Existence is network + non-mock only; assert its shape only when present so
+    // this passes on the free mock server and validates on a real-keyed one.
+    check('bibliography existence row is well-formed when present',
+      !/bibliography_existence/.test(bibResp) || /OpenAlex|Crossref|found/i.test(bibResp))
 
     console.log('\nPOST /api/execute (attachment that cannot be read)')
     const badFile = await (

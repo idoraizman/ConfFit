@@ -327,6 +327,34 @@ export function sectionProse(m: ParsedManuscript, name: string): string {
   return m.format === 'latex' ? stripLatex(joined) : joined
 }
 
+export interface SectionDigest {
+  name: string
+  level: number
+  prose: string
+}
+
+/**
+ * Every editable body section as stripped prose, for the UnifiedFixer's
+ * whole-document pass.
+ *
+ * Excludes the front matter, the abstract (edited through its own `abstract`
+ * target), and the reference list / appendix (not prose to rewrite). Each entry
+ * is capped so a long paper does not blow the fixer's context: the fixer reads
+ * every section but is told to rewrite only the ones that need it. Names match
+ * `ParsedManuscript.sections`, which is exactly what `applyEdits` matches a
+ * `section:<Name>` edit against.
+ */
+export function sectionDigests(m: ParsedManuscript, cap = 1500): SectionDigest[] {
+  const skip = /^(abstract|references|bibliography|appendix)/i
+  return m.sections
+    .filter((s) => !skip.test(s.name))
+    .map((s) => {
+      const prose = (m.format === 'latex' ? stripLatex(s.body) : s.body).replace(/[ \t]+/g, ' ').trim()
+      return { name: s.name, level: s.level, prose: prose.slice(0, cap) }
+    })
+    .filter((s) => s.prose.length > 0)
+}
+
 export function framingDigest(m: ParsedManuscript): string {
   // The model reasons about the argument, not the markup: send it prose even
   // when the source is LaTeX. Fewer tokens, and no macro noise to imitate.
