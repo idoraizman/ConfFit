@@ -65,43 +65,6 @@ pipeline. Framing uses **Reflection** because re-positioning is a judgement task
 single right answer; format uses **ReAct** because rule checking is mostly deterministic and
 only needs a tool when a rule is genuinely unclear.
 
-## Cost discipline
-
-The project budget is $13 total, so the design spends tokens only where judgement is
-required:
-
-- **Parsing is code, not tokens.** Splitting the manuscript into sections, counting words,
-  detecting citation style, and scanning for anonymity leaks all run in `lib/manuscript.ts`
-  and `lib/checks.ts`.
-- **A cached venue costs nothing.** `ConferenceProfiler` returns a cached profile with zero
-  LLM calls. Eight major venues ship pre-seeded - but only for the edition their rules were
-  read from (see below), so the free path is a hit rather than a guess.
-- **The router never sees the manuscript.** `parsePrompt` extracts the template fields in
-  code and hands the routing call a short header.
-- **Each worker gets only its slice.** `FramingAgent` sees the title, abstract, contributions
-  and introduction opening - never the whole paper. `UnifiedFixer` sees only the spans it may
-  edit and returns targeted edits, which code splices in.
-- **Calls are skipped when they would say nothing.** `FormatComplianceAgent` makes no LLM call
-  at all if every rule passes and none is ambiguous; the reflection critic is not re-run when
-  no further revision is affordable.
-- **Structure recovery is a fallback, not a pass.** Asking the model to read the manuscript's
-  shape on every run would cost ~10k prompt tokens and, worse, make a *checking* tool
-  non-deterministic - the same paper could report a different page count twice. Code parses
-  LaTeX, markdown and numbered headings; the model is only asked when that finds nothing, and
-  it returns verbatim anchors that code locates, so edit offsets stay exact.
-- **The reflection loop is capped** at N ≤ 2 in code, not by prompt instruction.
-- **Citation conversion is deterministic.** Choosing `\citet` vs `\citep` was tried as a
-  model call and measured: it misread the common "named system, then citation" pattern often
-  enough to emit ungrammatical text (`Marble Cheng et al. (2025) performs ...`). A rule that
-  claims `\citet` only on two high-precision signals - the citation opens the clause and is
-  followed by a verb, or it follows a construction needing a noun - is both safer and free.
-
-Measured on the committed `/api/agent_info` traces: a `both` run on a cached venue is **7 LLM
-calls**, a `format`-only run is **3**, the first turn for an unknown venue is **1** (the routing
-call, then the gate), reading a source the author supplied and running both workers is **8**, and
-answering the save gate is **0**. The worst case is a link that needs two ReAct steps before its
-rules are found, at **10**. Every response ends with the exact call and token count for that run.
-
 ## Human-in-the-loop RAG
 
 Two gates, and ConfFit never crosses either one on its own: it does not choose the document
