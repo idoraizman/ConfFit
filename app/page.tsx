@@ -311,9 +311,6 @@ export default function Page() {
               e.target.value = ''
             }}
           />
-          <button className="ghost" onClick={() => setPrompt(TEMPLATE)} disabled={busy}>
-            Insert template
-          </button>
           {turns.length > 0 && (
             <button
               className="ghost"
