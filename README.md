@@ -83,16 +83,6 @@ the trace shows `ConferenceProfiler` reporting `cache_hit: false`, `searched_the
 | `yes` | Only when the author gave a URL as the venue; reads that. |
 | `baseline` | Only when a built-in baseline exists for that family in another edition - see below. |
 
-Earlier versions searched the web here and offered what they found. That was removed after
-measuring it against the deployed app rather than a laptop: DuckDuckGo - which does return the
-right page - is blocked from Vercel's IPs, and Bing's RSS view, the only endpoint that answers
-there, entity-matches instead of searching. It returned genealogy forums and a supermarket for
-"SIGGRAPH 2027 author guidelines", pizza delivery for a Eurographics query, and on a good day
-the *parent* conference's rules for a sub-conference - plausible, authoritative-looking and
-wrong. A wrong page produces a confident profile, and no amount of ranking fixes a search that
-cannot reach the web. The author knows which document governs their submission; asking costs
-one turn and is always right.
-
 **Gate 2 - whether to remember it.** The rules are read, used for that run, and shown in the
 report. Only then does the answer ask whether to keep them, so the decision is made against
 visible consequences rather than a promise. Until the author says yes, nothing has been
@@ -183,102 +173,6 @@ cannot open, and the format report says so. Attach the `.bib` too (the composer 
 - **Existence** (best-effort, over the network): each reference is looked up in OpenAlex (Crossref
   as fallback) to flag fabricated or non-existent papers. A reference the services cannot be
   reached for is reported as *unverified*, never as fabricated.
-
-## Running locally
-
-```bash
-npm install
-cp .env.example .env          # fill in LLMOD_API_KEY at minimum
-npm run dev                   # http://localhost:3000
-```
-
-Without any credentials the app still runs in development: `MOCK_LLM` engages automatically
-when `LLMOD_API_KEY` is empty, Supabase falls back to an in-process store, and Pinecone falls
-back to an in-process cosine search. That is enough to exercise every code path for free. In
-production a missing key is an error instead - serving mock text from the deployed app would
-look like a working agent.
-
-### Tests
-
-```bash
-npm test                                   # contract test against localhost:3000
-npm run test:live                          # …plus full agent runs and both gates
-node scripts/smoke-test.mjs https://… --live   # against the deployed app
-```
-
-The contract test asserts the exact response shapes the specification requires: the four
-endpoints, the `status/error/response/steps` top-level keys, every `steps` entry's module
-name against `lib/modules.ts`, both prompt-key spellings, the PNG magic bytes, and that the
-GUI loads without an auth redirect.
-
-`--live` adds the behaviour that is easy to break silently: a cached-venue run reaching every
-module, a `format`-only run skipping `FramingAgent`, an unknown venue stopping at gate 1
-without searching or writing, a seeded family in an uncovered year refusing to answer from the
-baseline, an attached guidelines file answering the gate, the save gate offering to store what
-it read while having written nothing, declining it writing nothing at zero token cost, and an
-unreadable attachment saying so instead of complaining about a missing venue. 254 checks in
-total against a mock-mode server; all of them are free except the two full runs.
-
-### Regenerating the diagram
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install Pillow
-.venv/bin/python scripts/render_architecture.py
-```
-
-Writes `public/architecture.png` and the base64 module `lib/architecture-png.ts` that
-`/api/model_architecture` serves. Bundling the bytes as a module rather than reading
-`public/` at request time keeps the endpoint independent of the serverless bundle layout.
-
-### Regenerating the `agent_info` examples
-
-```bash
-npm run dev                       # with a real LLMOD_API_KEY
-node scripts/capture-examples.mjs
-```
-
-Captures five real runs - a cached-venue `both` run, a `format`-only run that shows routing
-skipping `FramingAgent`, gate 1 for an unknown venue, gate 1 answered with pasted guidelines,
-and gate 2 answered - into `lib/agent-examples.json`. It refuses to write mock output.
-
-The last two use a deliberately fictional venue, because that example has to write a profile
-and invented rules stored under a real venue's name would be read as fact by every later run.
-Since it writes one, re-running needs that row cleared first; the script says so and prints the
-`delete` statement when it detects a cache hit where it expected the gate.
-
-## Deployment
-
-Deployed on Vercel. All routes run on the Node.js runtime; `/api/execute` declares
-`maxDuration = 300` to match the platform ceiling, though a real run finishes far inside it.
-
-`next.config.ts` keeps the Pinecone SDK and pdf.js out of the bundle (`serverExternalPackages`)
-and names `pdf.worker.mjs` in `outputFileTracingIncludes`. pdf.js loads that worker by path at
-runtime, so nothing references it statically and file tracing leaves it out - which made every
-guidelines upload fail on the deployed app while working locally, where `node_modules` is
-simply present.
-
-Environment variables to set in the Vercel project:
-
-| Variable | Required | Notes |
-| --- | --- | --- |
-| `LLMOD_API_KEY` | yes | LLMod.ai key for the group. |
-| `LLMOD_BASE_URL` | yes | OpenAI-compatible base that serves `/chat/completions` and `/embeddings`. |
-| `LLM_TEXT_MODEL` | no | Defaults to `MB5R2CF-azure/gpt-5.4-mini`. |
-| `LLM_EMBED_MODEL` | no | Defaults to `MB5R2CF-azure/text-embedding-3-small`. |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | no | Profile cache, pending approvals, run history. Falls back to memory. |
-| `PINECONE_API_KEY`, `PINECONE_INDEX` | no | RAG store. Falls back to memory. Create the index with `npm run setup:pinecone`. |
-| `TEAM_BATCH_ORDER`, `TEAM_EMAIL_*` | no | Override the values in `lib/team.ts` without a code change. |
-
-Supabase schema: [`docs/supabase.sql`](docs/supabase.sql).
-
-## Scope
-
-Deliberately **out of scope**: plagiarism checking, and verifying that a citation supports the
-claim it is attached to. When a `.bib` is provided ConfFit does check that each reference is
-internally consistent and that it corresponds to a real paper (via OpenAlex/Crossref), but it does
-not read the cited work to judge whether it says what the manuscript claims. ConfFit reads source
-text, not a compiled PDF, so page counts are estimates from word count and the format report says
-so on every run.
 
 ## Layout
 
